@@ -21,25 +21,64 @@
 - Age banding: `18-24`, `25-30`, `31-40`, `41-50`, `51-65`, `65+`
 
 ## 🚀 Key DAX Patterns
-
-### 1. **Trend Toggle** (Revenue ↔ Customers)
-```dax
-Selected Metric Value :=
-VAR Selected = SELECTEDVALUE('Measure Selector'[Metric], "Revenue")
+Age = 
+VAR RefDate = MAX ( fact_premiums[date] )
 RETURN
-SWITCH(Selected, "Revenue", [Total Revenue], "Customers", [Daily Customers])
+    DATEDIFF ( dim_customer[dob], RefDate, YEAR )
+
+Age Group = 
+SWITCH(
+    TRUE(),
+    'dim_customer'[Age] >= 18 && 'dim_customer'[Age] <= 24, "18 - 24",
+    'dim_customer'[Age] >= 25 && 'dim_customer'[Age] <= 30, "25 - 30",
+    'dim_customer'[Age] >= 31 && 'dim_customer'[Age] <= 40, "31 - 40",
+    'dim_customer'[Age] >= 41 && 'dim_customer'[Age] <= 50, "41 - 50",
+    'dim_customer'[Age] >= 51 && 'dim_customer'[Age] <= 65, "51 - 65",
+    'dim_customer'[Age] > 65, "65+",
+   
+)
 
 
-Revenue Growth % :=
-DIVIDE([Total Revenue] - CALCULATE([Total Revenue], DATEADD(dim_date[date], -1, DAY)),
-       CALCULATE([Total Revenue], DATEADD(dim_date[date], -1, DAY)))
+Total Revenue = SUM('fact_premiums'[final_premium_amt(INR)])
+
+Total Customers = DISTINCTCOUNT('fact_premiums'[customer_code])
+
+DRG = DIVIDE([Total Revenue], DISTINCTCOUNT(dim_date[date]), 0)
+
+DCG = DIVIDE([Total Customers], DISTINCTCOUNT(dim_date[date]), 0)
+
+Last Month Revenue = 
+CALCULATE (
+    [Total Revenue],
+    PREVIOUSMONTH ( dim_date[date] )
+)
+
+Last Month Customers = 
+CALCULATE (
+    [Total Customers],
+    PREVIOUSMONTH ( dim_date[date] )
+)
+
+Revenue MoM % = 
+DIVIDE(
+    [Total Revenue] - [Last Month Revenue],
+    [Last Month Revenue]
+)
+
+Customer MoM % = 
+DIVIDE(
+    [Total Customers] - [Last Month Customers],
+    [Last Month Customers]
+)
+
+Est Settlement Amt = 
+SUMX(
+    fact_premiums,
+    fact_premiums[final_premium_amt(INR)] * RELATED(fact_settlements[settlement %])
+)
 
 
-Age := DATEDIFF(dim_customer[dob], MAX(dim_date[date]), YEAR)
-
-
-Revenue % by Sales Mode :=
-DIVIDE([Total Revenue], CALCULATE([Total Revenue], ALL(fact_premiums[salesmode])))
+Total Policies = DISTINCTCOUNT('fact_premiums'[Policy_id])
 
 
 Global Filters: Sales Mode | Age Group | City | Month | Policy ID
